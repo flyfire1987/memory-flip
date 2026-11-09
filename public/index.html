@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🃏 翻翻乐</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--p:#7c3aed;--p2:#ec4899;--bg:#faf5ff;--card:#fff;--text:#1e293b;--muted:#94a3b8;--border:#e2e8f0;--r:14px}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:linear-gradient(160deg,#f5f3ff 0%,#fdf2f8 100%);color:var(--text);padding-bottom:30px;overflow-x:hidden}
+.wrap{max-width:560px;margin:0 auto;padding:14px 12px 30px}
+header{text-align:center;margin-bottom:14px}
+header h1{font-size:21px;font-weight:700}
+header .sub{font-size:12px;color:var(--muted);margin-top:4px}
+.hide{display:none!important}
+
+/* 按钮 */
+.btn{padding:10px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--p),var(--p2));color:#fff;font-size:15px;font-weight:700;cursor:pointer;transition:all .15s;font-family:inherit;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:active{transform:scale(.96)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--text);border:1.5px solid var(--border)}
+.btn.sm{padding:7px 12px;font-size:13.5px;min-height:38px}
+.btn.wide{width:100%}
+.row{display:flex;gap:8px;margin-top:8px}
+.row>*{flex:1}
+
+/* 表单 */
+.inp{width:100%;padding:11px 13px;border:1.5px solid var(--border);border-radius:10px;font-size:15px;font-family:inherit;background:#fff;color:var(--text);outline:none}
+.inp:focus{border-color:var(--p)}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:#475569}
+.opts{display:flex;gap:7px;flex-wrap:wrap}
+.opt{padding:9px 13px;border-radius:10px;border:2px solid var(--border);background:#fff;font-size:14px;font-weight:600;cursor:pointer;transition:all .15s;min-height:42px;display:inline-flex;align-items:center;gap:5px}
+.opt.active{border-color:var(--p);background:#f5f3ff;color:var(--p)}
+.opt small{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:1px}
+.opt.active small{color:var(--p2)}
+
+/* 面板 */
+.panel{background:var(--card);border-radius:var(--r);padding:15px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.panel h2{font-size:15px;font-weight:700;margin-bottom:11px}
+
+/* 牌桌 */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:12px}
+.stat{background:#fff;border-radius:10px;padding:9px 5px;text-align:center;border:1.5px solid var(--border)}
+.stat .v{font-size:18px;font-weight:800;color:var(--p);line-height:1.2}
+.stat .k{font-size:10.5px;color:var(--muted);margin-top:2px}
+
+.board{display:grid;gap:8px;margin-top:10px}
+.card{position:relative;aspect-ratio:3/4;border-radius:10px;cursor:pointer;transform-style:preserve-3d;transition:transform .35s;background:transparent;border:none;padding:0;font-family:inherit;width:100%}
+.card .front,.card .back{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;display:flex;align-items:center;justify-content:center}
+/* 牌面默认背向用户(transform:rotateY(180deg)), 牌背朝前。
+   点击时 .card.flipped 加 rotateY(180deg), 把牌面转出来。 */
+.card .back{background:linear-gradient(135deg,#8b5cf6,#6366f1);border:2px solid #ddd6fe;box-shadow:0 2px 6px rgba(0,0,0,.1)}
+.card .back::after{content:'';width:34%;height:34%;border:2px dashed rgba(255,255,255,.45);border-radius:6px}
+.card .front{background:#fff;border:2px solid var(--border);font-size:min(6.5vw,30px);box-shadow:0 2px 6px rgba(0,0,0,.08);transform:rotateY(180deg)}
+.card.flipped{transform:rotateY(180deg)}
+.card.flipped .front{border-color:var(--p);background:#faf5ff}
+.card.matched .front{border-color:#22c55e;background:#f0fdf4;opacity:.55;cursor:default}
+/* 勾用独立覆盖层 .tick, 放在 .card 内但不受 3D 翻转影响:
+   .card.flipped 做了 rotateY(180deg), 任何挂在翻转容器里的子元素都会跟着被镜像。
+   把 .tick 放在一个 transform:none 的定位层, 并在 .card 上加 perspective 抵消, 过于脆弱;
+   因此改用最稳方案 —— 勾直接画在 .card 的伪元素上, 但 .card.matched 时取消 3D 翻转(rotateY(0)),
+   此时牌面靠 backface-visibility 已正立可见, 勾也不需要任何额外旋转。 */
+.card.matched{transform:none!important}
+.card.matched .front{transform:none!important}
+.card.matched::after{content:'✓';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:22px;color:#22c55e;font-weight:800;z-index:5;pointer-events:none;text-shadow:0 1px 2px rgba(255,255,255,.9)}
+.card:disabled{cursor:default}
+.card.miss{animation:shake .4s}
+@keyframes shake{0%,100%{transform:rotateY(180deg) translateX(0)}25%{transform:rotateY(180deg) translateX(-5px)}75%{transform:rotateY(180deg) translateX(5px)}}
+
+/* 玩家条 */
+.pbar{display:flex;gap:8px;margin-bottom:10px}
+.p{flex:1;padding:9px;border-radius:10px;background:#f8fafc;border:2px solid var(--border);transition:all .2s;text-align:center}
+.p.active{border-color:var(--p);background:#f5f3ff;box-shadow:0 2px 8px rgba(124,58,237,.2)}
+.p .n{font-size:14px;font-weight:700}
+.p .s{font-size:12px;color:var(--p);font-weight:700;margin-top:2px}
+
+.roomcode{font-size:34px;font-weight:800;letter-spacing:9px;color:var(--p);text-align:center;margin:8px 0 4px;font-family:ui-monospace,monospace}
+
+/* 结果 */
+.result{position:fixed;inset:0;background:rgba(15,23,42,.78);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;animation:fade .2s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.rcard{background:#fff;border-radius:18px;padding:24px 20px;max-width:340px;width:100%;text-align:center;animation:pop .3s}
+@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+.rcard h3{font-size:20px;margin-bottom:14px}
+.rrow{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid var(--border);font-size:14px}
+.rrow.win{background:#f0fdf4;margin:0 -6px;padding:9px 10px;border-radius:8px;border-bottom:none}
+.rrow .nm{font-weight:700}
+.rrow .sc{font-weight:800;color:var(--p)}
+
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(90px);background:rgba(15,23,42,.93);color:#fff;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;z-index:99;opacity:0;transition:all .25s;pointer-events:none;max-width:88vw;text-align:center}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.tabs{display:flex;gap:7px;margin-bottom:14px}
+.tabs .opt{flex:1;justify-content:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🃏 翻翻乐</h1>
+    <div class="sub">记忆配对 · 单人计时 / 双人对战</div>
+  </header>
+
+  <!-- ════ 首页选择 ════ -->
+  <div id="homeView">
+    <div class="panel">
+      <h2>👤 单人计时赛</h2>
+      <div class="sub" style="font-size:11.5px;color:var(--muted);margin-bottom:11px;line-height:1.5">
+        自己挑战，尽量少翻牌把所有牌配对完成。系统计时并按「配对数 − 翻牌数」计分。
+      </div>
+      <div class="field">
+        <label>牌面类型</label>
+        <div class="opts" id="spDeck"></div>
+      </div>
+      <div class="field">
+        <label>牌数（必须是偶数）</label>
+        <div class="opts" id="spPresets"></div>
+        <div class="row" style="margin-top:7px">
+          <input class="inp" id="spCards" type="number" value="12" min="4" max="60" step="2" placeholder="自定义牌数">
+        </div>
+      </div>
+      <button class="btn wide" id="btnSoloStart">开始单人赛</button>
+    </div>
+
+    <div class="panel">
+      <h2>👥 双人房号对战</h2>
+      <div class="sub" style="font-size:11.5px;color:var(--muted);margin-bottom:11px;line-height:1.5">
+        建房拿 4 位房号，把房号发给朋友一起玩。
+      </div>
+      <button class="btn wide ghost" id="btnToCreate">🏠 创建房间</button>
+      <div class="row"><button class="btn wide ghost" id="btnToJoin">🚪 输入房号加入</button></div>
+    </div>
+  </div>
+
+  <!-- ════ 建房 ════ -->
+  <div id="createView" class="hide">
+    <div class="tabs">
+      <button class="opt" id="backHome1">← 返回</button>
+    </div>
+    <div class="panel">
+      <h2>⚙️ 建房设置</h2>
+      <div class="field">
+        <label>你的昵称</label>
+        <input class="inp" id="hostNick" maxlength="10" placeholder="玩家1">
+      </div>
+      <div class="field">
+        <label>牌面类型</label>
+        <div class="opts" id="hostDeck"></div>
+      </div>
+      <div class="field">
+        <label>牌数（必须是偶数）</label>
+        <div class="opts" id="hostPresets"></div>
+        <input class="inp" id="hostCards" type="number" value="12" min="4" max="60" step="2" style="margin-top:7px">
+      </div>
+      <div class="field">
+        <label>轮流规则</label>
+        <div class="opts" id="hostRule"></div>
+      </div>
+      <button class="btn wide" id="btnCreate">创建房间</button>
+    </div>
+
+    <div id="waitingBox" class="hide">
+      <div class="panel" style="text-align:center">
+        <div style="font-size:13px;color:var(--muted)">把房号发给朋友，等待加入…</div>
+        <div class="roomcode" id="roomCode">----</div>
+        <div id="waitPlayers" style="font-size:13px;color:var(--muted);margin-bottom:11px"></div>
+        <button class="btn wide" id="btnStart">两人到齐，开始游戏</button>
+        <div class="row"><button class="btn ghost" id="btnCancelRoom">取消建房</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ 加入 ════ -->
+  <div id="joinView" class="hide">
+    <div class="tabs"><button class="opt" id="backHome2">← 返回</button></div>
+    <div class="panel">
+      <h2>🚪 加入房间</h2>
+      <div class="field">
+        <label>4 位房号</label>
+        <input class="inp" id="joinCode" maxlength="4" inputmode="numeric" placeholder="1234" style="text-align:center;font-size:26px;letter-spacing:10px;font-weight:800">
+      </div>
+      <div class="field">
+        <label>你的昵称</label>
+        <input class="inp" id="joinNick" maxlength="10" placeholder="玩家2">
+      </div>
+      <button class="btn wide" id="btnJoin">加入</button>
+    </div>
+  </div>
+
+  <!-- ════ 牌桌 ════ -->
+  <div id="gameView" class="hide">
+    <div class="tabs"><button class="opt" id="btnQuit">← 退出</button></div>
+
+    <div class="pbar hide" id="pbar"></div>
+
+    <div class="stats">
+      <div class="stat"><div class="v" id="sTime">0:00</div><div class="k">用时</div></div>
+      <div class="stat"><div class="v" id="sPairs">0/0</div><div class="k">已配对</div></div>
+      <div class="stat"><div class="v" id="sFlips">0</div><div class="k">翻牌数</div></div>
+      <div class="stat"><div class="v" id="sScore">0</div><div class="k">得分</div></div>
+    </div>
+
+    <div class="board" id="board"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+// 页面挂在 /memory/ 下, Caddy handle_path 会剥掉前缀再转发。
+// 前端请求必须带前缀, 否则 /api/xxx 会打到域名根 -> 落到 Flask 404。
+const BASE=(function(){
+  const p=location.pathname;
+  const i=p.indexOf('/api');
+  const dir=i>0?p.slice(0,i):p;
+  return dir.replace(/\/$/,'');
+})();
+let META={decks:[],presets:[],turnRules:[]};
+const DECKS_LOCAL = {
+  poker:['🃏A','🃏2','🃏3','🃏4','🃏5','🃏6','🃏7','🃏8','🃏9','🃏10','🂡J','🂡Q','🂡K','👑小王','👑大王','♠️A','♠️K','♠️Q','♠️J','♠️10','♥️A','♥️K','♥️Q','♥️J','♥️10','♣️A','♣️K','♣️Q','♣️J','♣️10','♦️A','♦️K','♦️Q','♦️J','♦️10'],
+  mahjong:['🀙一萬','🀙二萬','🀙三萬','🀙四萬','🀙五萬','🀙六萬','🀙七萬','🀙八萬','🀙九萬','🀐一筒','🀐二筒','🀐三筒','🀐四筒','🀐五筒','🀑一索','🀑二索','🀑三索','🀑四索','🀑五索','🀄红中','🀄发财','🀄白板','🌸一春','🌸二春','🌸三春','🌸四春','🍀一夏','🍀二夏','🍀三夏','🍂一秋','🍂二秋','🍂三秋','❄️一冬','❄️二冬','❄️三冬'],
+  animal:['🐼','🐨','🦁','🐯','🐮','🐷','🐸','🐵','🦊','🐰','🐻','🦌','🐴','🦄','🐝','🦋','🐞','🐢','🐙','🦑','🦀','🐡','🐠','🐬','🦈','🐳','🦅','🦉','🦢','🐦','🦜','🐤','🦆','🦩','🐘','🦒','🦓','🦘','🐄','🐖','🐑','🐐','🐕','🐈','🐇','🐿️','🦫','🦡','🐁','🐀'],
+  fruit:['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🫐','🍈','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🥑','🍆','🍠','🥔','🥕','🌽','🌶️','🥒','🥬','🧄','🧅','🍏','🫒'],
+  emoji:['😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩','😘','😗','😚','😙','😋','😛','😜','🤪','😝','🤗','🤭','🤫','🤔','🤐','😐','😑','😶','😏','😒','🙄','😬','😴','😪','😵','🤯','🥱','😢','😭','😤','😠','😡','🤬'],
+  symbol:['⭐','🌟','✨','💫','🔥','💥','🌈','☀️','🌙','⛅','🌧️','⛈️','❄️','🌊','🌸','🌺','🌻','🌹','🍀','🍁','🍂','💎','🔔','🎵','⚽','🏀','🎾','🏓','🎱','🎯','🎲','🎮','🚗','✈️','🚀','⛵','🏠','🎁','🎈','🏆'],
+};
+function faceOf(pairKey){
+  for(const k in DECKS_LOCAL){ const a=DECKS_LOCAL[k]; if(a.includes(pairKey)) return pairKey; }
+  return '❓';
+}
+function shuffle(a){const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;}
+
+let toastT;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1900);}
+
+/* ═════ 单人模式 ═════ */
+const solo={deck:'animal',cards:12};
+let S=null, timer=null, lock=false, startTs=0;
+
+function cols(n){return n<=8?4:n<=12?4:n<=24?5:n<=36?6:8;}
+
+function soloStart(){
+  const n=Number(solo.cards);
+  if(!Number.isInteger(n)) return toast('请输入整数');
+  if(n%2) return toast('牌数必须是偶数');
+  if(n<4||n>60) return toast('牌数需在 4~60 之间');
+  const faces=shuffle(DECKS_LOCAL[solo.deck].slice());
+  const cards=[];
+  for(let i=0;i<n/2;i++){cards.push({pairKey:faces[i]},{pairKey:faces[i]});}
+  S={cards:shuffle(cards),matched:[],up:[],pairs:0,flips:0,moves:0};
+  startTs=Date.now();
+  clearInterval(timer); timer=setInterval(()=>{
+    const s=Math.floor((Date.now()-startTs)/1000);
+    $('sTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  },250);
+  lock=false;
+  showGame(false);
+  renderSolo();
+}
+function renderSolo(){
+  const b=$('board');
+  b.style.gridTemplateColumns='repeat('+cols(S.cards.length)+',1fr)';
+  b.innerHTML=S.cards.map((c,i)=>{
+    const up=S.up.includes(i), m=S.matched.includes(i);
+    return '<button class="card'+(up||m?' flipped':'')+(m?' matched':'')+'" data-i="'+i+'" '+(m?'disabled':'')+'>'
+      +'<div class="back"></div><div class="front">'+faceOf(c.pairKey)+'</div></button>';
+  }).join('');
+  b.querySelectorAll('.card').forEach(el=>el.onclick=()=>{
+    const i=Number(el.dataset.i);
+    if(lock||S.matched.includes(i)||S.up.includes(i))return;
+    S.up.push(i); renderSolo();
+    if(S.up.length===2){
+      S.flips++; lock=true;
+      const[a,b2]=S.up;
+      setTimeout(()=>{
+        if(S.cards[a].pairKey===S.cards[b2].pairKey){
+          S.matched.push(a,b2); S.pairs++;
+          S.up=[];              // 配对成功后清掉翻开状态, 否则下次点击会被判定为已翻开
+          lock=false;          // 关键: 配对成功也必须解锁, 否则第二对永远点不动
+          toast('✓ 配对成功');
+          renderSolo();
+          if(S.matched.length===S.cards.length) soloEnd();
+        }else{
+          S.up=[];
+          b.querySelectorAll('.card').forEach(x=>{if(Number(x.dataset.i)===a||Number(x.dataset.i)===b2)x.classList.add('miss');});
+          setTimeout(()=>{lock=false;renderSolo();},420);
+          renderSolo();
+        }
+        updSolo();
+      },700);
+    }
+    updSolo();
+  });
+  updSolo();
+}
+function updSolo(){
+  $('sPairs').textContent=S.pairs+'/'+(S.cards.length/2);
+  $('sFlips').textContent=S.flips;
+  $('sScore').textContent=Math.max(0,S.pairs*10-S.flips*2);
+}
+function soloEnd(){
+  clearInterval(timer);
+  const sec=Math.floor((Date.now()-startTs)/1000);
+  const score=Math.max(0,S.pairs*10-S.flips*2);
+  let best=null; try{best=JSON.parse(localStorage.getItem('mf_best')||'null');}catch(e){}
+  let rec=false;
+  if(!best||sec<best.sec){ rec=true; localStorage.setItem('mf_best',JSON.stringify({sec,deck:solo.deck,cards:solo.cards})); }
+  showResult([
+    {nm:'用时',sc:Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'),win:true},
+    {nm:'翻牌数',sc:S.flips},
+    {nm:'得分',sc:score,win:true},
+  ], rec?'🏆 新纪录！':'⏱️ 完成！');
+}
+function quitSolo(){clearInterval(timer);showView('home');}
+
+/* ═════ 对战模式 ═════ */
+let socket=null, myId=null, room=null;
+function conn(){
+  if(socket)return socket;
+  socket=io(BASE||'/',{transports:['websocket','polling']});
+  socket.on('roomUpdate',snap=>{room=snap;onRoom(snap);});
+  socket.on('gameOver',snap=>{
+    room=snap;onRoom(snap);
+    const fs=snap.finalScores||[];
+    const max=Math.max(...fs.map(f=>f.total));
+    showResult(fs.map(f=>({nm:f.nickname,sc:f.total,win:f.total===max})), max>fs[0].total?'🎉 你赢了！':'🤝 平局 / 你输了');
+  });
+  socket.on('disconnect',()=>toast('连接断开'));
+  return socket;
+}
+function onRoom(snap){
+  $('roomCode').textContent=snap.code;
+  myId=snap.players.find(p=>p.nickname)?(snap.players.some(p=>p.id===socket.id)?socket.id:snap.players[0].id):null;
+  // 玩家条
+  const pb=$('pbar');
+  if(snap.players.length>1){
+    pb.classList.remove('hide');
+    pb.innerHTML=snap.players.map(p=>
+      '<div class="p'+(p.id===snap.currentPlayerId?' active':'')+'"><div class="n">'+esc(p.nickname)
+      +(p.id===snap.currentPlayerId?' 👈':'')+'</div><div class="s">'+p.score+' 分</div></div>').join('');
+  }else pb.classList.add('hide');
+  $('waitPlayers').textContent='当前 '+snap.players.length+' 人';
+
+  if(snap.state==='playing'){ showGame(true); renderDuel(); }
+  else if(snap.state==='finished'){ renderDuel(); }
+}
+function renderDuel(){
+  if(!room||!room.cards)return;
+  const b=$('board');
+  b.style.gridTemplateColumns='repeat('+cols(room.total)+',1fr)';
+  b.innerHTML=room.cards.map(c=>{
+    const up=room.flipUp.includes(c.index), m=room.matched.includes(c.index);
+    return '<div class="card'+(up||m?' flipped':'')+(m?' matched':'')+'"><div class="back"></div><div class="front">'+faceOf(c.pairKey)+'</div></div>';
+  }).join('');
+  const mine=room.players.find(p=>p.id===socket.id);
+  const t=room.turns, f=(room.matched.length/2);
+  $('sPairs').textContent=f+'/'+(room.total/2);
+  $('sFlips').textContent=t;
+  $('sScore').textContent=mine?mine.score:0;
+  const el=Math.max(0,Math.floor((Date.now()-room.startedAt)/1000));
+  $('sTime').textContent=Math.floor(el/60)+':'+String(el%60).padStart(2,'0');
+  setTimeout(renderDuel,1000);
+}
+function duelFlip(i){
+  if(!room||room.state!=='playing')return;
+  if(room.currentPlayerId!==socket.id)return toast('还没轮到你');
+  if(room.matched.includes(i)||room.flipUp.includes(i))return;
+  socket.emit('flip',{index:i},r=>{
+    if(!r.ok)toast(r.reason);
+    else if(r.needJudge){
+      if(r.matched)toast('✓ 配对成功 +10');
+      else{ toast('✗ 不是一对'); setTimeout(()=>{},0);
+        const b=$('board');
+        b.querySelectorAll('.card').forEach(x=>{if(Number(x.dataset.i)===r.a||Number(x.dataset.i)===r.b)x.classList.add('miss');});
+        setTimeout(()=>socket.emit('flip',{index:-1},()=>{}),0);
+      }
+      if(r.finished)socket.emit('noop',()=>{});
+    }
+  });
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+/* ═════ 界面切换 ═════ */
+function showView(v){
+  ['home','create','join','game'].forEach(x=>$(x+'View').classList.add('hide'));
+  $(v+'View').classList.remove('hide');
+}
+function showGame(isDuel){
+  showView('game');
+  $('btnQuit').onclick=isDuel?()=>{socket.emit('leaveRoom');showView('home');}:quitSolo;
+  document.querySelector('#gameView .tabs').classList.toggle('hide',false);
+}
+function showResult(rows,title){
+  const d=document.createElement('div');
+  d.className='result';
+  d.innerHTML='<div class="rcard"><h3>'+title+'</h3>'
+    +rows.map(r=>'<div class="rrow'+(r.win?' win':'')+'"><span class="nm">'+esc(r.nm)+'</span><span class="sc">'+esc(r.sc)+'</span></div>').join('')
+    +'<div class="row"><button class="btn wide" id="rcClose">关闭</button></div></div>';
+  document.body.appendChild(d);
+  $('rcClose').onclick=()=>{d.remove();showView('home');if(socket){socket.emit('leaveRoom');room=null;}};
+}
+
+/* ═════ 选项渲染 ═════ */
+function renderOpts(el,items,cur,cb){
+  el.innerHTML=items.map(i=>'<button class="opt'+(i.k===cur?' active':'')+'" data-k="'+i.k+'">'+i.t+(i.s?'<small>'+i.s+'</small>':'')+'</button>').join('');
+  el.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{cb(b.dataset.k);});
+}
+function drawSoloOpts(){
+  renderOpts($('spDeck'),META.decks.map(d=>({k:d.key,t:d.icon+' '+d.name})),solo.deck,k=>{solo.deck=k;drawSoloOpts();});
+  renderOpts($('spPresets'),META.presets.map(p=>({k:p.cards,t:p.label+' '+p.cards+'张'})),Number(solo.cards),k=>{solo.cards=k;$('spCards').value=k;drawSoloOpts();});
+}
+let host={deck:'animal',cards:12,rule:'keep'};
+function drawHostOpts(){
+  renderOpts($('hostDeck'),META.decks.map(d=>({k:d.key,t:d.icon+' '+d.name})),host.deck,k=>{host.deck=k;drawHostOpts();});
+  renderOpts($('hostPresets'),META.presets.map(p=>({k:p.cards,t:p.label+' '+p.cards+'张'})),Number(host.cards),k=>{host.cards=k;$('hostCards').value=k;drawHostOpts();});
+  renderOpts($('hostRule'),META.turnRules.map(r=>({k:r.key,t:r.name,s:r.desc})),host.rule,k=>{host.rule=k;drawHostOpts();});
+}
+
+/* ═════ 事件 ═════ */
+$('btnSoloStart').onclick=()=>{solo.cards=Number($('spCards').value)||12;soloStart();};
+$('spCards').oninput=e=>{const v=Number(e.target.value);if(v%2===0&&v>=4&&v<=60){solo.cards=v;drawSoloOpts();}};
+$('btnToCreate').onclick=()=>{showView('create');$('hostCards').value=host.cards;};
+$('btnToJoin').onclick=()=>showView('join');
+$('backHome1').onclick=$('backHome2').onclick=()=>showView('home');
+$('hostCards').oninput=e=>{const v=Number(e.target.value);if(v%2===0&&v>=4&&v<=60){host.cards=v;drawHostOpts();}};
+
+$('btnCreate').onclick=()=>{
+  const cards=Number($('hostCards').value);
+  if(!Number.isInteger(cards)||cards%2)return toast('牌数必须是偶数');
+  if(cards<4||cards>60)return toast('牌数需在 4~60 之间');
+  const s=conn();
+  s.emit('createRoom',{nickname:$('hostNick').value,deckType:host.deck,cardCount:cards,turnRule:host.rule},r=>{
+    if(!r.ok)return toast(r.reason);
+    $('waitingBox').classList.remove('hide');
+    toast('房间已创建，房号 '+r.code);
+  });
+};
+$('btnCancelRoom').onclick=()=>{socket&&socket.emit('leaveRoom');$('waitingBox').classList.add('hide');showView('home');};
+$('btnStart').onclick=()=>socket.emit('startGame',{},r=>{if(!r.ok)toast(r.reason);});
+
+$('btnJoin').onclick=()=>{
+  const code=$('joinCode').value.trim();
+  if(!/^\d{4}$/.test(code))return toast('请输入 4 位数字房号');
+  const s=conn();
+  s.emit('joinRoom',{code,nickname:$('joinNick').value},r=>{
+    if(!r.ok)return toast(r.reason);
+    toast('已加入 '+r.code);
+    showView('game');
+  });
+};
+$('joinCode').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,4);};
+
+/* 牌桌点击(对战) */
+document.addEventListener('click',e=>{
+  const c=e.target.closest('#board .card');
+  if(c&&c.dataset.i!==undefined)duelFlip(Number(c.dataset.i));
+});
+
+/* 初始化 */
+fetch(BASE+'/api/meta').then(r=>r.json()).then(m=>{
+  META=m;
+  drawSoloOpts(); drawHostOpts();
+}).catch(e=>toast('加载失败: '+e.message));
+</script>
+</body>
+</html>
