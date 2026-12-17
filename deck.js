@@ -53,7 +53,7 @@ const DECKS = {
       '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈',
       '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🥑', '🍆', '🍠',
       '🥔', '🥕', '🌽', '🌶️', '🥒', '🥬', '🧄', '🧅',
-      '🍏', '🍈', '🫒', '🥥', '🍇', '🍒', '🍑', '🍍',
+      '🍏', '🫒', '🫑', '🍘', '🍙', '🍢', '🍡', '🥧',
     ],
   },
   emoji: {
@@ -120,9 +120,13 @@ function buildDeck(deckType, cardCount) {
   if (!check.ok) return { ok: false, msg: check.msg };
 
   const pairs = check.pairs;
-  const faces = facesFor(deckType);
+  // (2026-12-17 修) 图案池去重:
+  //   同一个池里若有重复图案, buildDeck 可能同时选中同一个图案两次,
+  //   生成两张一模一样的牌, 玩家翻开看到相同图案却配不上。
+  const faces = Array.from(new Set(facesFor(deckType)));
+  const deckName = DECKS[deckType] ? DECKS[deckType].name : '该类型';
   if (faces.length < pairs) {
-    return { ok: false, msg: `「${facesFor(deckType) && DECKS[deckType].name}」图案不够，需要 ${pairs} 对` };
+    return { ok: false, msg: `「${deckName}」图案不够，需要 ${pairs} 对（去重后仅 ${faces.length} 种）` };
   }
 
   // 取前 pairs 个图案 (打乱图案顺序, 避免总是前几个)

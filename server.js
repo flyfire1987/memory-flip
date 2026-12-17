@@ -111,6 +111,15 @@ class Room {
   /** 翻开一张牌 */
   flip(playerId, cardIndex) {
     if (this.state !== 'playing') return { ok: false, reason: '游戏未开始' };
+    // (2026-12-17 修) index:-1 = 复位当前翻开的牌。
+    //   客户端在翻错后会发这个请求, 原先服务端按普通翻牌处理,
+    //   cards[-1] 不存在 -> 直接回 "无效的牌", 翻错的牌永远落不回背面。
+    //   复位不校验回合归属: 翻错后回合已交给对手, 只有发起者才知道何时复位。
+    if (cardIndex === -1) {
+      const had = this.flipUp.length > 0;
+      this.flipUp = [];
+      return { ok: true, needJudge: false, reset: had };
+    }
     if (this.players[this.currentIdx]?.id !== playerId) {
       return { ok: false, reason: '还没轮到你' };
     }
@@ -141,6 +150,10 @@ class Room {
     } else {
       player.wrongFlips++;
       player.score = Math.max(0, player.score - 2);   // 翻错扣分
+      // (2026-12-17 修) 翻错后必须清空 flipUp:
+      //   原先只在配对成功时清空, 翻错后 flipUp 一直留着那两张,
+      //   下一位玩家再翻一张就被 "先处理已翻开的牌" 拒绝 -> 整局永久卡死。
+      this.flipUp = [];
     }
 
     // 轮流规则
@@ -173,7 +186,11 @@ class Room {
 
   /** 计算最终得分: 基础分 + 时间奖励 - 错误惩罚 */
   finalScores() {
-    const duration = (this.finishedAt || Date.now() - this.startedAt) / 1000;
+    // (2026-12-17 修) 原式: (this.finishedAt || Date.now() - this.startedAt) / 1000
+    //   运算符优先级 || 低于 -, 实际算成 finishedAt / 1000 (约 1.7e9),
+    //   duration 变成荒谬大数 -> 时间奖励 timeBonus 恒为 0。
+    const endAt = this.finishedAt || Date.now();
+    const duration = (endAt - this.startedAt) / 1000;
     return this.players.map(p => {
       const timeBonus = p.matchedPairs > 0 ? Math.max(0, Math.round(30 - duration)) : 0;
       const total = p.score + timeBonus;
